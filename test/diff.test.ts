@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimateTokens, unifiedDiff } from '../src/index.js';
+import { estimateTokens, inlineDiff, unifiedDiff } from '../src/index.js';
 
 describe('unifiedDiff', () => {
   it('shows a changed line with context', () => {
@@ -26,6 +26,34 @@ describe('unifiedDiff', () => {
 
   it('makes trailing whitespace visible', () => {
     expect(unifiedDiff('rule one', 'rule one  ', 0)).toBe('@@ -1,1 +1,1 @@\n- rule one\n+ rule one··');
+  });
+
+  it('marks changed words inside similar long lines', () => {
+    const before = 'You are a helpful assistant for Acme. Answer in at most three sentences and never invent order numbers.';
+    const after = 'You are a helpful assistant for Acme. Answer in at most five sentences and never invent order numbers.';
+    expect(unifiedDiff(before, after, 0)).toBe(
+      '@@ -1,1 +1,1 @@\n~ …assistant for Acme. Answer in at most [-three-]{+five+} sentences and never invent order numbers.',
+    );
+  });
+
+  it('shortens long unchanged stretches between changes', () => {
+    const middle = ' and this is a long unchanged middle part of the sentence that goes on and on, and then keeps going for quite a while longer ';
+    const out = inlineDiff(`Start ONE${middle}TWO end`, `Start 1${middle}2 end`);
+    expect(out).toBe('Start [-ONE-]{+1+} and this is a long unchanged middle … keeps going for quite a while longer [-TWO-]{+2+} end');
+  });
+
+  it('keeps separate - and + lines for short lines or very different lines', () => {
+    expect(unifiedDiff('Be brief.', 'Be kind.', 0)).toBe('@@ -1,1 +1,1 @@\n- Be brief.\n+ Be kind.');
+    const a = 'Completely different text that is long enough to qualify for inline diffs, right?';
+    const b = 'Nothing in common with the earlier line, but it is also long enough to qualify here.';
+    expect(unifiedDiff(a, b, 0)).toBe(`@@ -1,1 +1,1 @@\n- ${a}\n+ ${b}`);
+  });
+
+  it('makes whitespace-only changes visible inline', () => {
+    const line = 'Rule: always answer in the language of the customer and keep it short';
+    expect(inlineDiff(line, line.replace('the customer', 'the  customer'))).toBe(
+      'Rule: always answer in the language of the[-·-]{+··+}customer and keep it short',
+    );
   });
 
   it('copes with very large inputs', () => {

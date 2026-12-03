@@ -31,12 +31,33 @@ function updateMode(snapshotState: unknown): UpdateMode {
   return mode === 'all' || mode === 'new' || mode === 'none' ? mode : undefined;
 }
 
-/** Turns "describe > test name" (Vitest) or "describe test name" (Jest) into a snapshot name. */
-function nameFromTest(testName: string | undefined): string {
+/**
+ * How many unnamed snapshots each test has taken so far. Keyed by the runner's snapshot state,
+ * which is created fresh for every run of a test file, so counts restart on each (watch) run.
+ */
+const unnamedCounts = new WeakMap<object, Map<string, number>>();
+const fallbackCounts = new Map<string, number>();
+
+/**
+ * Turns "describe > test name" (Vitest) or "describe test name" (Jest) into a snapshot name.
+ * The second unnamed snapshot in the same test gets `-2`, the third `-3`, and so on.
+ */
+function nameFromTest(ctx: MatcherContext): string {
+  const testName = ctx.currentTestName;
   if (!testName) {
     throw new Error('toMatchPromptSnapshot: no test name available, pass a snapshot name: toMatchPromptSnapshot("my-prompt")');
   }
-  return testName.split(' > ').join('/');
+  const base = testName.split(' > ').join('/');
+
+  let counts = fallbackCounts;
+  if (typeof ctx.snapshotState === 'object' && ctx.snapshotState !== null) {
+    counts = unnamedCounts.get(ctx.snapshotState) ?? new Map();
+    unnamedCounts.set(ctx.snapshotState, counts);
+  }
+  const key = `${ctx.testPath ?? ''}::${base}`;
+  const n = (counts.get(key) ?? 0) + 1;
+  counts.set(key, n);
+  return n === 1 ? base : `${base}-${n}`;
 }
 
 /**
@@ -52,7 +73,7 @@ export const promptSnapshotMatchers = {
   ) {
     if (this.isNot) throw new Error('toMatchPromptSnapshot cannot be used with .not');
 
-    const name = typeof nameOrOptions === 'string' ? nameOrOptions : nameFromTest(this.currentTestName);
+    const name = typeof nameOrOptions === 'string' ? nameOrOptions : nameFromTest(this);
     const options = (typeof nameOrOptions === 'object' ? nameOrOptions : maybeOptions) ?? {};
 
     // Follow the runner's own snapshot mode: -u => 'all', CI => 'none', otherwise 'new'.

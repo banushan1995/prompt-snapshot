@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { unifiedDiff } from './diff.js';
-import { formatPrompt } from './format.js';
+import { formatPrompt, type FormatOptions } from './format.js';
 import { estimateTokens } from './tokens.js';
 
 export interface Normalizer {
@@ -21,7 +21,7 @@ export const defaultNormalizers: Normalizer[] = [
   },
 ];
 
-export interface SnapshotOptions {
+export interface SnapshotOptions extends FormatOptions {
   /** Folder for snapshot files. Default: `__prompts__` in the current working directory. */
   dir?: string;
   /** Overwrite snapshots that differ. Default: `true` when `PROMPT_SNAPSHOT_UPDATE=1`. */
@@ -88,7 +88,7 @@ export function checkPromptSnapshot(name: string, prompt: unknown, options: Snap
   const ci = options.ci ?? envFlag('CI') ?? false;
   const normalizers = options.normalize === false ? [] : (options.normalize ?? defaultNormalizers);
 
-  let text = formatPrompt(prompt);
+  let text = formatPrompt(prompt, options);
   for (const { pattern, replace } of normalizers) {
     const global = pattern.global ? pattern : new RegExp(pattern.source, pattern.flags + 'g');
     text = text.replace(global, replace);
@@ -141,7 +141,12 @@ export function checkPromptSnapshot(name: string, prompt: unknown, options: Snap
   if (saved === text) return result(true, 'matched', `Prompt "${name}" matches its snapshot.`);
 
   const diff = unifiedDiff(saved, text);
-  const delta = previous === undefined ? `~${current} tokens` : `${signed(current - previous)} tokens, ~${previous} → ~${current}`;
+  const delta =
+    previous === undefined
+      ? `~${current} tokens`
+      : current === previous
+        ? `no token change, ~${current}`
+        : `${signed(current - previous)} tokens, ~${previous} → ~${current}`;
 
   if (update) {
     write();
@@ -154,7 +159,7 @@ export function checkPromptSnapshot(name: string, prompt: unknown, options: Snap
     `Prompt "${name}" changed (${delta}).\n` +
       `Snapshot: ${rel}\n` +
       `If the change is intended, re-run with -u (Vitest/Jest) or PROMPT_SNAPSHOT_UPDATE=1.\n\n` +
-      `- snapshot\n+ current\n\n${diff}`,
+      `- snapshot\n+ current\n${diff.includes('\n~ ') || diff.startsWith('~ ') ? '~ changed within a line: [-removed-] {+added+}\n' : ''}\n${diff}`,
     diff,
   );
 }

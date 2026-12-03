@@ -24,3 +24,11 @@ describe('toMatchPromptSnapshot', () => {
     expect(() => expect('x').not.toMatchPromptSnapshot('negated')).toThrow(/cannot be used with \.not/);
   });
 });
+
+describe('unnamed snapshots', () => {
+  it('numbers several snapshots in one test', () => {
+    expect('first prompt').toMatchPromptSnapshot();
+    expect('second prompt').toMatchPromptSnapshot();
+    expect('third prompt').toMatchPromptSnapshot();
+  });
+});

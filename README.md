@@ -102,13 +102,38 @@ Accept the change with `vitest -u`, then commit the updated `.prompt.md` file.
 
 ## Features
 
-- **Understands prompt shapes.** Plain strings, chat message arrays, and full request objects for the OpenAI Chat Completions, OpenAI Responses and Anthropic Messages APIs: system prompts, content blocks, images, tool calls, tool results, tool definitions and settings such as `model` and `temperature`.
-- **Readable diffs.** Each message is a section, JSON is pretty-printed with sorted keys, base64 images are summarised (`[image: data:image/png (5000 chars)]`), and trailing whitespace changes are made visible (`··`).
+- **Understands prompt shapes** from the major SDKs (see [Supported formats](#supported-formats)): system prompts, messages, images and files, tool calls and results, tool definitions, and settings such as `model` and `temperature`.
+- **Converts tool schemas.** Zod 4 schemas, Vercel AI SDK `jsonSchema()`/`zodSchema()` and Standard JSON Schema libraries are shown as plain JSON Schema, the way the model receives them.
+- **Readable diffs.** Each message is a section, JSON is pretty-printed with sorted keys, and base64 data is summarised (`[image: data:image/png (5000 chars)]`). When one word changes in a long line, the diff marks just that word: `~ …Answer in at most [-three-]{+five+} sentences…`. Whitespace changes are made visible (`··`).
+- **Keeps secrets out.** `headers`, `apiKey`, `fetch` and `abortSignal` options are never written to snapshots.
 - **Token tracking.** Every snapshot records an estimated token count, failures show how much a change adds, and `maxTokens` fails the test when a prompt grows past a budget.
 - **Stable by default.** ISO timestamps and UUIDs are replaced with `<TIMESTAMP>` and `<UUID>` so snapshots don't break on every run. You can add your own normalizers.
 - **CI-safe.** In CI a missing snapshot fails instead of being written silently. Snapshots saved with CRLF line endings (git `autocrlf`) still match.
 - **Any test runner.** A Vitest matcher, a matcher object for Jest's `expect.extend`, and a plain function for `node:test` or anything else.
 - **Zero runtime dependencies.**
+
+## Supported formats
+
+Pass the same object you send to the SDK. Anything else is shown as sorted JSON.
+
+| SDK / API | What to snapshot |
+|---|---|
+| OpenAI Chat Completions | `{ model, messages, tools, ... }` |
+| OpenAI Responses | `{ model, instructions, input, tools, ... }` (including `function_call` items) |
+| Anthropic Messages | `{ model, system, messages, tools, ... }` |
+| Vercel AI SDK | The options of `generateText` / `streamText` / `generateObject`: `{ model, system, prompt or messages, tools: { name: tool({...}) } }` |
+| Google Gen AI (`@google/genai`) | `{ model, contents, config: { systemInstruction, tools, ... } }` |
+| AWS Bedrock Converse | `{ modelId, system, messages, toolConfig, inferenceConfig }` |
+| LangChain | An array of messages, or the `ChatPromptValue` returned by `ChatPromptTemplate.invoke()` |
+| Anything | A plain string or an array of `{ role, content }` messages |
+
+Tool schemas written with Zod 3 can't be converted automatically. Pass a converter:
+
+```ts
+import { zodToJsonSchema } from 'zod-to-json-schema';
+
+expect(request).toMatchPromptSnapshot('agent', { schemaToJson: (s) => zodToJsonSchema(s as never) });
+```
 
 ## Usage
 
@@ -117,8 +142,8 @@ Accept the change with `vitest -u`, then commit the updated `.prompt.md` file.
 ```ts
 import 'prompt-snapshot/vitest'; // once, in a test file or in your setupFiles
 
-expect(prompt).toMatchPromptSnapshot();                    // name taken from the test name
-expect(prompt).toMatchPromptSnapshot('agent/refund');      // explicit name (use this when a test has several snapshots)
+expect(prompt).toMatchPromptSnapshot();                    // name taken from the test name (2nd call in a test gets -2, and so on)
+expect(prompt).toMatchPromptSnapshot('agent/refund');      // explicit name
 expect(prompt).toMatchPromptSnapshot('agent/refund', { maxTokens: 2000 });
 ```
 
@@ -171,6 +196,7 @@ Update snapshots with `PROMPT_SNAPSHOT_UPDATE=1 node --test`.
 |---|---|---|
 | `dir` | `__prompts__` next to the test file (matcher) or in the working directory (functions) | Folder for snapshot files. A relative path is resolved from the working directory. |
 | `maxTokens` | none | Fail when the prompt's estimated token count is above this number. |
+| `schemaToJson` | built-in | Converts tool schemas the built-in handling can't (e.g. Zod 3). Return `undefined` to fall back. |
 | `normalize` | `defaultNormalizers` | `{ pattern, replace }` pairs applied before comparing. `false` compares raw text. To add your own and keep the defaults: `[...defaultNormalizers, { pattern: /order #\d+/g, replace: 'order #<N>' }]`. |
 | `update` | `PROMPT_SNAPSHOT_UPDATE` env var | Overwrite snapshots that differ (functions only; the matcher uses the runner's `-u`). |
 | `ci` | `CI` env var | Fail instead of writing missing snapshots (functions only; the matcher follows the runner). |
@@ -184,6 +210,7 @@ Update snapshots with `PROMPT_SNAPSHOT_UPDATE=1 node --test`.
 | `formatPrompt(prompt)` | The readable text used in snapshots. Handy for logging or debugging. |
 | `estimateTokens(text)` | The token estimate used in headers and budgets. |
 | `unifiedDiff(before, after, context?)` | The line diff used in failure messages. |
+| `inlineDiff(before, after)` | The word-level marking of one changed line, or `undefined` when a line diff reads better. |
 | `promptSnapshotMatchers` | Matcher object for `expect.extend` (Jest, or Vitest without the `/vitest` entry). |
 | `defaultNormalizers` | The built-in timestamp and UUID normalizers. |
 
@@ -193,7 +220,7 @@ Update snapshots with `PROMPT_SNAPSHOT_UPDATE=1 node --test`.
 
 - **Token counts are estimates**, based on word, number and punctuation counts. They are meant for spotting growth between versions, not for billing. They are not exact for any model.
 - **Use fixed fixture inputs.** If your template includes the current date in a format other than ISO 8601, or random values, freeze them in the test or add a normalizer.
-- **One snapshot per name.** If a test checks several prompts, give each one an explicit name.
+- **Several snapshots in one test.** Unnamed snapshots are numbered in call order (`my-test`, `my-test-2`, ...). If you reorder the calls, give them explicit names instead.
 
 ## License
 

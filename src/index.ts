@@ -1,5 +1,5 @@
-export { formatPrompt, stableStringify } from './format.js';
-export { unifiedDiff } from './diff.js';
+export { formatPrompt, stableStringify, type FormatOptions } from './format.js';
+export { inlineDiff, unifiedDiff } from './diff.js';
 export { estimateTokens } from './tokens.js';
 export {
   assertPromptSnapshot,
