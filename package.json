@@ -14,7 +14,14 @@
     "openai",
     "anthropic",
     "claude",
-    "ai"
+    "ai",
+    "gemini",
+    "bedrock",
+    "langchain",
+    "vercel-ai",
+    "ai-sdk",
+    "zod",
+    "llm-testing"
   ],
   "license": "MIT",
   "type": "module",
