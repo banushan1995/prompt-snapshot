@@ -50,6 +50,18 @@ describe('checkPromptSnapshot', () => {
     expect(changed.message).toMatch(/changed \(~\d+ tokens\)/);
   });
 
+  it('shows snapshot paths relative to the working directory', () => {
+    const cwd = process.cwd();
+    const spy = vi.spyOn(process, 'cwd').mockReturnValue(dir);
+    try {
+      const res = checkPromptSnapshot('support/basic', 'hello', { ...base(), dir: join(dir, 'prompts') });
+      expect(res.message).toContain('(./prompts/support/basic.prompt.md,');
+    } finally {
+      spy.mockRestore();
+    }
+    expect(process.cwd()).toBe(cwd);
+  });
+
   it('overwrites the snapshot in update mode', () => {
     checkPromptSnapshot('p', prompt('A'), base());
     const res = checkPromptSnapshot('p', prompt('B'), { ...base(), update: true });

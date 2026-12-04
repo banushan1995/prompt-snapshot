@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { unifiedDiff } from './diff.js';
 import { formatPrompt, type FormatOptions } from './format.js';
 import { estimateTokens } from './tokens.js';
@@ -75,6 +75,13 @@ export function snapshotPath(name: string, dir: string): string {
   return join(resolve(dir), ...segments) + EXT;
 }
 
+/** `./path/from/cwd` for files under the working directory, the absolute path otherwise. */
+function displayPath(file: string): string {
+  const rel = relative(process.cwd(), file);
+  const shown = rel === '' || rel.startsWith('..') || isAbsolute(rel) ? file : `./${rel}`;
+  return shown.replace(/\\/g, '/');
+}
+
 function signed(n: number): string {
   return n > 0 ? `+${n}` : `${n}`;
 }
@@ -97,7 +104,7 @@ export function checkPromptSnapshot(name: string, prompt: unknown, options: Snap
 
   const file = snapshotPath(name, options.dir ?? join(process.cwd(), '__prompts__'));
   const current = estimateTokens(text);
-  const rel = file.replace(process.cwd(), '.').replace(/\\/g, '/');
+  const rel = displayPath(file);
 
   const raw = existsSync(file) ? readFileSync(file, 'utf8').replace(/\r\n?/g, '\n') : undefined;
   // Only trust the count in the header: the prompt itself may contain text like "~50 tokens".
