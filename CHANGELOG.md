@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The previous token count is read only from the snapshot header, so a prompt that mentions "~50 tokens" no longer produces a wrong token delta.
+- Snapshot paths in messages are shown relative to the working directory with `path.relative`. Previously a drive-letter case difference on Windows showed the full path.
+
 ## 0.2.0
 
 ### Added
