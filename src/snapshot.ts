@@ -100,7 +100,8 @@ export function checkPromptSnapshot(name: string, prompt: unknown, options: Snap
   const rel = file.replace(process.cwd(), '.').replace(/\\/g, '/');
 
   const raw = existsSync(file) ? readFileSync(file, 'utf8').replace(/\r\n?/g, '\n') : undefined;
-  const prevMatch = raw ? /~(\d+) tokens/.exec(raw) : null;
+  // Only trust the count in the header: the prompt itself may contain text like "~50 tokens".
+  const prevMatch = raw ? /^<!-- prompt-snapshot: ~(\d+) tokens/.exec(raw) : null;
   const previous = prevMatch ? Number(prevMatch[1]) : undefined;
   const tokens = { current, previous };
   const result = (pass: boolean, status: SnapshotStatus, message: string, diff?: string): SnapshotResult => ({

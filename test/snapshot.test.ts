@@ -42,6 +42,14 @@ describe('checkPromptSnapshot', () => {
     expect(res.message).toMatch(/changed \(\+\d+ tokens, ~\d+ → ~\d+\)/);
   });
 
+  it('reads the previous token count only from the header', () => {
+    const res = checkPromptSnapshot('p', 'Keep answers under ~50 tokens.', base());
+    writeFileSync(res.file, 'Keep answers under ~50 tokens, please.\n');
+    const changed = checkPromptSnapshot('p', 'Keep answers under ~50 tokens.', base());
+    expect(changed.tokens.previous).toBeUndefined();
+    expect(changed.message).toMatch(/changed \(~\d+ tokens\)/);
+  });
+
   it('overwrites the snapshot in update mode', () => {
     checkPromptSnapshot('p', prompt('A'), base());
     const res = checkPromptSnapshot('p', prompt('B'), { ...base(), update: true });
